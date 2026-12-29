@@ -8,9 +8,8 @@ use anilist_moe::{
         external_link::{ExternalLinkMediaType, ExternalLinkType},
         likable::LikeableType,
     },
+    AniListError,
 };
-
-// All common endpoint functions require authentication
 
 #[tokio::test]
 async fn test_toggle_like() {
@@ -173,15 +172,28 @@ async fn test_likes() {
 
 #[tokio::test]
 async fn test_markdown() {
-    let h = crate::test_harness::TestHarness::new();
+    let h = get_authenticated_harness().unwrap_or_default();
     let client = h.client();
 
     let result = h
         .run(|| async { client.common().markdown("# Hello").await })
         .await;
 
-    assert!(result.is_ok(), "Should render markdown: {:?}", result.err());
-    let html = result.unwrap().html.unwrap_or_default();
+    // Markdown requires authentication. AniList can include a GraphQL error in the 401.
+    if !client.has_token() {
+        let error = result.expect_err("Anonymous Markdown requests should require authentication");
+        assert!(
+            matches!(error, AniListError::AuthenticationRequired)
+                || matches!(error.graphql_errors(), Some([e]) if e.message == "Unauthorized."),
+            "Unexpected error for anonymous Markdown request: {error:?}"
+        );
+        return;
+    }
+
+    let html = result
+        .expect("Should render markdown")
+        .html
+        .unwrap_or_default();
     assert!(
         html.contains("<h1>Hello</h1>"),
         "the rendered html should carry the heading, got {html:?}"

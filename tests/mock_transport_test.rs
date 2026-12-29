@@ -228,6 +228,28 @@ async fn authenticated_requests_carry_the_bearer_token() {
 }
 
 #[tokio::test]
+async fn markdown_sends_authenticated_text_and_reads_the_rendered_html() {
+    let transport = ScriptedTransport::new(vec![ScriptedTransport::json(
+        r#"{"data":{"Markdown":{"html":"<h1>Hello</h1>"}}}"#,
+    )]);
+    let mut client = client(&transport);
+    client.set_token("test-token");
+
+    let rendered = client
+        .common()
+        .markdown("# Hello")
+        .await
+        .expect("the rendered Markdown parses");
+
+    assert_eq!(rendered.html.as_deref(), Some("<h1>Hello</h1>"));
+    assert_eq!(transport.sent_variables()["markdown"], "# Hello");
+    assert_eq!(
+        transport.sent_request().header_value("Authorization"),
+        Some("Bearer test-token")
+    );
+}
+
+#[tokio::test]
 async fn a_not_found_response_surfaces_as_not_found() {
     let transport = ScriptedTransport::new(vec![HttpResponse::new(404, "missing")]);
     let client = client(&transport);
